@@ -522,3 +522,8 @@ h2 {
     animation: none;
   }
 }
+#loading {
+  position: absolute;
+  inset: 42% 12% auto;
+  font-size: 18px;
+}

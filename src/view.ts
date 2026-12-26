@@ -1,40 +1,7 @@
 import * as T from 'three';
 import { knit, colors, type Spec } from './pattern';
 
-// A repeating bundle of twisted strands, with fuzz between the loops.
-function wool() {
-  const n = 512,
-    pixels = new Uint8Array(n * n);
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const x = i / n - 0.5,
-        y = j / n;
-      const d = Math.abs(x) - 0.415 + 0.33 * y;
-      const fiber =
-        8 * d + 1.85 * y + 0.28 * Math.sin(6.283 * (y + Math.abs(x)));
-      const noise = Math.random() - 0.5;
-      const a = d + 0.009 * noise + 0.01 * Math.sin(fiber * 2);
-      const light =
-        Math.sqrt(Math.max(0, 1 - (a / 0.242) ** 2)) *
-          (0.72 + 0.32 * Math.sin(y * Math.PI)) -
-        0.48 * a;
-      const twist =
-        0.046 * Math.sin(fiber * 6.283) +
-        0.038 * Math.cos(fiber * 16) +
-        0.025 * Math.cos(fiber * 36);
-      pixels[j * n + i] = Math.min(
-        255,
-        Math.max(0, 39 + 182 * light + 272 * twist + noise * 61),
-      );
-    }
-  const t = new T.DataTexture(pixels, n, n, T.RedFormat);
-  t.wrapS = t.wrapT = T.RepeatWrapping;
-  t.generateMipmaps = true;
-  t.minFilter = T.LinearMipMapLinearFilter;
-  t.magFilter = T.LinearFilter;
-  t.needsUpdate = true;
-  return t;
-}
+import { fuzz } from './fuzz';
 const vertexShader = `
 varying vec2 st;
 varying vec3 norm;
@@ -52,28 +19,26 @@ uniform vec3 base;
 uniform float part, progress;
 float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*4375.5453);}
 void main(){
- vec2 uv=st;
  bool neck=part==3.;
  bool sleeve=part>0. && !neck;
- bool rib=neck || uv.y>(sleeve?150.:151.);
+ // Distort the repeating swatch slightly with irregular yarn tension.
+ vec2 p=st;
+ p.x+=.06*sin(st.y*.79+st.x*.31)+.032*sin(st.y*2.1);
+ p.y+=.076*sin(st.x*1.35+st.y*.26)+.04*sin(st.x*3.1+st.y*.53);
+ vec3 woolSample=texture2D(wool,p/6.).rgb;
+ // Each fiber encodes the location of its parent stitch, even over a neighbor.
+ vec2 id=floor(p+(255.*woolSample.gb-128.)/120.);
+ vec2 uv=id+.5;
  if(sleeve) uv.x=72.+(uv.x-48.)*.865;
- vec2 p=uv;
- if(sleeve)p.x=st.x;
- if(neck)p.y*=.9;
- p.x+=.024*sin(p.y*1.14);
- p.y+=.16*cos(p.x*6.283)+.018*sin(p.x*31.+p.y*4.);
- uv.y=p.y;
- if(!sleeve)uv.x=p.x;
- vec2 id=floor(p);
- vec2 sampleAt=(floor(uv)+.5)/vec2(288.,168.);
- vec3 col=texture2D(pattern,sampleAt).rgb;
+ bool rib=neck || uv.y>(sleeve?150.:151.);
+ vec3 col=texture2D(pattern,(floor(uv)+.5)/vec2(288.,168.)).rgb;
  if(rib) {
    col=base;
    if(!neck && (abs(uv.y-155.)<1. || abs(uv.y-159.)<1.))col=vec3(1.,.945,.81);
  }
- float thread=texture2D(wool,p).r;
- float shade=.53+.86*thread+.11*(hash(id)-.5);
- if(rib) shade*=.84+.17*sin(p.x*3.14159)+.05*cos(p.x*6.283);
+ float thread=woolSample.r;
+ float shade=.16+1.26*thread+.09*(hash(id)-.5);
+ if(rib) shade*=.86+.17*sin(p.x*3.14159)+.05*cos(p.x*6.283);
  vec3 N=normalize(norm);
  float light=dot(N,normalize(vec3(-.54,.72,.68)));
  float ao=1.;
@@ -84,7 +49,12 @@ void main(){
  if(sleeve)ao-=.36*(1.-smoothstep(.93,1.31,abs(pos.x)));
  if(!gl_FrontFacing)ao*=.37;
  float rim=pow(1.-abs(N.z),3.);
- vec3 result=col*shade*(.72+.46*light)*ao+vec3(.11,.075,.08)*rim;
+ float key=.67+.52*light;
+ vec3 result=col*shade*key*ao+vec3(.16,.131,.115)*rim*shade;
+ result+=vec3(1.,.91,.79)*(.045*thread+.23*max(0.,thread-.64))*ao;
+ // Roll off bright yarn highlights while preserving the contrast of pale strands.
+ vec3 highlight=max(result-.73,vec3(0.));
+ result=min(result,vec3(.73))+.29*(1.-exp(-highlight/.32));
  float wave=progress*2.6-distance(pos.xy,vec2(0.,0.))-.12*hash(id);
  if(progress<1.) result=mix(result,base*shade,smoothstep(.0,.08,-wave))+.28*exp(-abs(wave)*16.);
  gl_FragColor=vec4(result,1.);
@@ -101,14 +71,21 @@ export async function makeView(canvas: HTMLCanvasElement, spec: Spec) {
     camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 30);
   scene.add(group);
   camera.position.z = 10;
-  const data = new Int16Array(await (await fetch('./knit.bin')).arrayBuffer());
+  const [mesh, wool] = await Promise.all([
+    fetch('./knit.bin').then((r) => r.arrayBuffer()),
+    new T.TextureLoader().loadAsync('./wool.png'),
+  ]);
+  const data = new Int16Array(mesh);
+  wool.flipY = false;
+  wool.wrapS = wool.wrapT = T.RepeatWrapping;
+  wool.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   const pattern = new T.CanvasTexture(knit(spec));
   pattern.flipY = false;
   pattern.minFilter = pattern.magFilter = T.NearestFilter;
   pattern.generateMipmaps = false;
   const uniforms = {
     pattern: { value: pattern },
-    wool: { value: wool() },
+    wool: { value: wool },
     base: { value: new T.Color(colors[spec.color]!).convertLinearToSRGB() },
     progress: { value: 1 },
   };
@@ -134,6 +111,7 @@ export async function makeView(canvas: HTMLCanvasElement, spec: Spec) {
     geo.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
     geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
     geo.setIndex(indices);
+    group.add(fuzz(geo, part, pattern, uniforms.base.value));
     group.add(
       new T.Mesh(
         geo,
@@ -216,7 +194,7 @@ export async function makeView(canvas: HTMLCanvasElement, spec: Spec) {
     },
     zoom(level: number) {
       target = level;
-      x = y = 0;
+      if (level === 1) x = y = 0;
       angle = level === 1 ? -0.12 : 0;
       tilt = level === 1 ? 0.075 : 0;
       draw();

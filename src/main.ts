@@ -28,7 +28,7 @@ $('#app').innerHTML = `
 <section aria-label="3D sweater preview">
 <div class="stage">
 ${Array.from({ length: 10 }, (_, i) => `<span class="snow s${i}" aria-hidden="true">${i % 3 === 0 ? '❄' : '✦'}</span>`).join('')}
-<canvas aria-label="Drag to rotate the sweater or pan when zoomed in"></canvas>
+<span id="loading" role="status">Knitting the sweater…</span><canvas aria-label="Drag to rotate the sweater or pan when zoomed in"></canvas>
 <div id="bugs" hidden></div></div>
 <div class="navigation"><div class="zoom"><button id="minus" aria-label="Zoom out"><i data-lucide="minus"></i></button><button id="reset" title="Reset view">1×</button><button id="plus" aria-label="Zoom in"><i data-lucide="plus"></i></button></div>
 <button id="micro"><i data-lucide="microscope"></i><span>Microscope</span></button></div>
@@ -45,7 +45,7 @@ ${Array.from({ length: 10 }, (_, i) => `<span class="snow s${i}" aria-hidden="tr
 <div class="scale"><span>Festive</span><span>Unhinged</span></div>
 <button id="mutate"><i data-lucide="dices"></i>Mutate sweater</button>
 </aside></div>
-<dialog><button id="close" aria-label="Close"><i data-lucide="x"></i></button><h2>Inside the lab</h2><p>Pick a souvenir from Japan and a yarn color. Turn up the chaos to grow extra patterns, or hit <b>Mutate sweater</b> for a surprise.</p><p>Drag to spin the sweater. Open the microscope and tap a wriggling microbe to change the motif, dye the wool or scramble the pattern.</p><p>Save PNG captures the current view with a transparent background.</p></dialog>`;
+<dialog><button id="close" aria-label="Close"><i data-lucide="x"></i></button><h2>Inside the lab</h2><p>Pick a souvenir from Japan and a yarn color. Turn up the chaos to grow extra patterns, or hit <b>Mutate sweater</b> for a surprise.</p><p>Drag to spin the sweater. Use + to inspect individual fibers, or open the microscope and tap a wriggling microbe to change the motif, dye the wool or scramble the pattern.</p><p>Save PNG captures the current view with a transparent background.</p></dialog>`;
 const bugs = $('#bugs');
 const actions = ['Change yarn color', 'Change motif', 'Change chaos level'];
 bugs.innerHTML = actions
@@ -91,10 +91,20 @@ function sync() {
       });
 }
 sync();
-const view = await makeView($('canvas'), spec);
-function zoom(i: number) {
+const waiting = document.querySelectorAll<HTMLButtonElement | HTMLInputElement>(
+  '.workspace button, #save, #chaos',
+);
+waiting.forEach((control) => (control.disabled = true));
+const view = await makeView($('canvas'), spec).catch((error) => {
+  $('#loading').textContent =
+    'Unable to load the wool. Check your connection and WebGL support, then reload.';
+  throw error;
+});
+$('#loading').remove();
+waiting.forEach((control) => (control.disabled = false));
+function zoom(i: number, microscope = !bugs.hidden) {
   level = Math.max(0, Math.min(i, levels.length - 1));
-  const micro = level >= 4;
+  const micro = microscope && level >= 4;
   bugs.hidden = !micro;
   $('#reset').textContent = levels[level] + '×';
   $('#micro span').textContent = micro ? 'Exit microscope' : 'Microscope';
@@ -112,7 +122,7 @@ zoom(0);
 $('#reset').onclick = () => zoom(0);
 $('#plus').onclick = () => zoom(level + 1);
 $('#minus').onclick = () => zoom(level - 1);
-$('#micro').onclick = () => zoom(level >= 4 ? 0 : 5);
+$('#micro').onclick = () => zoom(bugs.hidden ? Math.max(level, 5) : 0, true);
 $('#save').onclick = () => view.save();
 slider.oninput = () => {
   spec.chaos = +slider.value;
