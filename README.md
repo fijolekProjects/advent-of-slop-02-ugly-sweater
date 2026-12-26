@@ -1,32 +1,17 @@
-# My Advent of AI Slop entry
+# Knit Happens
 
-A template for [Advent of AI Slop](https://advent-of-slop.quesma.com): one small web page a day, 1 to 24 December
-2026, built with any AI tool and published on your own GitHub Pages. One copy of this template per day.
+[Make a sweater](https://fijolekprojects.github.io/advent-of-slop-02-ugly-sweater/) for [Day 2 of Advent of AI Slop](https://advent-of-slop.quesma.com/day/2/).
 
-1. **Use this template** (the green button above) to make your own copy. Owner: you. Visibility: public. Name: the
-   one shown behind the day's door, such as `advent-of-slop-01-living-fishtank`.
-2. Switch on publishing, as below.
-3. Tell your coding agent what you want to build, and give it the instructions shown next to the day's idea.
+Pick a Japanese souvenir, choose a yarn color and dial up the chaos. Drag to turn the sweater. Zoom into the stitches and tap a microbe to mutate the design. Save PNG exports the garment at the current angle and magnification.
 
-## Publishing
+![The lucky cat sweater and mutation controls](./public/preview.png)
 
-Every push to `main` publishes the page at `https://<you>.github.io/<repository>/`. GitHub needs it switched on
-once per repository:
+## How it was made
 
-- **Settings > Pages > Source: GitHub Actions**
-- or, with the GitHub CLI: `gh api -X POST "repos/{owner}/{repo}/pages" -f build_type=workflow`
+Codex using GPT-6 built the page with TypeScript and [Three.js](https://threejs.org/). Roughly 12,000 generated tokens went into the project and testing (estimate, exact usage unavailable). A [Blender](https://www.blender.org/) script shapes the sweater and exports its mesh. A WebGL shader combines a procedurally drawn stitch pattern with a repeating yarn texture. The microbes are animated SVG controls.
 
-If a "Publish" run failed before that, open it in the **Actions** tab and press **Re-run all jobs**.
+Run `pnpm install`, then `pnpm dev`. Use `pnpm build` to typecheck and build. The mesh is committed. To regenerate it, run `blender -b --factory-startup -P sweater.py` from the repository root with Blender 5.3.
 
-## More
+## Sources
 
-Step by step, from no GitHub account at all: [how to start](https://advent-of-slop.quesma.com/start/).
-
-It is Vite and TypeScript with pnpm, and a workflow that publishes every push to `main`. What you build is yours
-to choose. Details for you and your agent: [AGENTS.md](AGENTS.md).
-
-```sh
-pnpm install
-pnpm dev      # http://localhost:5173/
-pnpm build
-```
+The sweater, logo, microbes and pixel motifs were drawn or generated in code for this entry. The interface uses [Lucide](https://lucide.dev/) icons and locally bundled [Fredoka](https://fontsource.org/fonts/fredoka) and [DM Sans](https://fontsource.org/fonts/dm-sans) fonts. The badge and deployment workflow come from the [Advent template](https://github.com/QuesmaOrg/advent-of-slop-template).
